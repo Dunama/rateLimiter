@@ -17,6 +17,6 @@ async def home(request: Request):
 
 
 @app.get("/home")
-@limiter.limit("5/minutes")
+@limiter.limit("5/minute")
 async def rate__lim(request: Request, response: Response):
     return {"key":"value"}
