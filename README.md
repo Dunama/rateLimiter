@@ -82,9 +82,8 @@ fastapi dev main.py
 
 Concrete, ordered by impact:
 
-1. **Fix the endpoint bug** — `@limiter.limit("5/minutes")` uses `minutes` (plural); `limits`' grammar expects `minute`/`second`/`hour`/`day`. As written this either fails to parse as intended or silently falls back — always use the singular unit (`"5/minute"`).
-2. **Move off in-memory storage** — the default backend is per-process and resets on restart. In production, back it with **Redis** (`Limiter(storage_uri="redis://localhost:6379")`) so limits are shared across workers/replicas and survive restarts.
-3. **Key by more than raw IP.**
+1. **Move off in-memory storage** — the default backend is per-process and resets on restart. In production, back it with **Redis** (`Limiter(storage_uri="redis://localhost:6379")`) so limits are shared across workers/replicas and survive restarts.
+2. **Key by more than raw IP.**
    - IPs are shared behind NAT/corporate proxies and rotate on mobile networks — one abusive user can throttle many innocent ones, and IP-hopping attackers evade it entirely.
    - Prefer keying by **authenticated identity** (user ID, API key) when available, falling back to IP for anonymous traffic:
      ```python
@@ -94,15 +93,15 @@ Concrete, ordered by impact:
 
      limiter = Limiter(key_func=rate_limit_key)
      ```
-4. **Differentiate limits by endpoint sensitivity**, not one blanket number. Auth/OTP/password-reset endpoints need tight limits (e.g. `5/hour`); read-only public endpoints can be generous.
-5. **Add tiered limits by plan/role** — decorate or configure per-user-tier limits (see [Subscription tiers](#subscription--saas-tiers) below) rather than a single hardcoded string.
-6. **Return standard rate-limit headers** so well-behaved clients can self-throttle instead of guessing:
+3. **Differentiate limits by endpoint sensitivity**, not one blanket number. Auth/OTP/password-reset endpoints need tight limits (e.g. `5/hour`); read-only public endpoints can be generous.
+4. **Add tiered limits by plan/role** — decorate or configure per-user-tier limits (see [Subscription tiers](#subscription--saas-tiers) below) rather than a single hardcoded string.
+5. **Return standard rate-limit headers** so well-behaved clients can self-throttle instead of guessing:
    - `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` on `429` responses. `slowapi` can be configured to emit these; make sure they're actually wired up.
-7. **Use token bucket instead of fixed window for burst tolerance** — a strict fixed window either blocks legitimate short bursts (a user double-clicking) or allows a 2x burst at the window boundary. `limits` supports `MovingWindow`/token-bucket-style strategies — pick deliberately rather than accepting the default.
-8. **Add a concurrency limit alongside the rate limit** for expensive endpoints (file processing, LLM calls, report generation) — throughput limits don't stop 50 slow requests running at once from exhausting a thread/connection pool.
-9. **Fail open vs fail closed, on purpose.** If Redis is down, decide explicitly: block all traffic (safer for security-critical limits) or allow all traffic (safer for availability-critical, low-risk endpoints). The default library behavior may not match what you want for each endpoint.
-10. **Log and alert on 429s** — a spike in rate-limit rejections is itself a signal (attack, misbehaving client, or a limit set too aggressively) and should be observable, not just silently returned to the caller.
-11. **Test the limiter** — assert `429` is returned after N+1 requests within a window, and that the counter resets correctly after the window elapses.
+6. **Use token bucket instead of fixed window for burst tolerance** — a strict fixed window either blocks legitimate short bursts (a user double-clicking) or allows a 2x burst at the window boundary. `limits` supports `MovingWindow`/token-bucket-style strategies — pick deliberately rather than accepting the default.
+7. **Add a concurrency limit alongside the rate limit** for expensive endpoints (file processing, LLM calls, report generation) — throughput limits don't stop 50 slow requests running at once from exhausting a thread/connection pool.
+8. **Fail open vs fail closed, on purpose.** If Redis is down, decide explicitly: block all traffic (safer for security-critical limits) or allow all traffic (safer for availability-critical, low-risk endpoints). The default library behavior may not match what you want for each endpoint.
+9. **Log and alert on 429s** — a spike in rate-limit rejections is itself a signal (attack, misbehaving client, or a limit set too aggressively) and should be observable, not just silently returned to the caller.
+10. **Test the limiter** — assert `429` is returned after N+1 requests within a window, and that the counter resets correctly after the window elapses.
 
 ## Real-life scenarios
 
